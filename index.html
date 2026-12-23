@@ -252,6 +252,26 @@
       .track .t-title{font-size:16.5px}
       .track .pick{position:absolute;top:6px;right:6px;background:var(--surface);border-radius:8px;padding:3px 5px}
       @media (max-width:900px){.playlist{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+
+      /* ---------- 朝雾聊天 ---------- */
+      .chat{margin-top:26px;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:var(--shadow)}
+      .chat-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+      .chat-head h2{font-family:var(--serif);font-weight:900;font-size:22px;margin:0}
+      .chat-head h2 .seal{display:inline-grid;place-items:center;vertical-align:.14em;width:1.05em;height:1.05em;margin-left:.28em;background:var(--accent);color:#fff;border-radius:.14em;font-size:.52em;font-weight:900}
+      .chat-head p{margin:0;color:var(--muted);font-size:13.5px}
+      .chat-log{height:320px;overflow-y:auto;overscroll-behavior:contain;padding:14px 4px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+      .chat-log::-webkit-scrollbar{width:5px}
+      .chat-log::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+      .msg{max-width:82%;padding:10px 14px;border-radius:16px;font-size:15px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+      .msg.her{align-self:flex-start;background:var(--surface-2);border-bottom-left-radius:4px}
+      .msg.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+      .msg.sys{align-self:center;color:var(--faint);font-size:13px;background:none;padding:2px}
+      .chat-form{display:flex;gap:10px;margin-top:12px}
+      .chat-form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:10px 18px;font:inherit;font-size:15px;background:var(--bg);color:var(--ink)}
+      .chat-form input:focus{outline:2px solid var(--gold);border-color:transparent}
+      .chat-form button{flex:none;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:10px 22px;font:inherit;font-weight:700;cursor:pointer}
+      .chat-form button:disabled{opacity:.5;cursor:default}
+      @media (max-width:900px){.chat{padding:16px;border-radius:18px}.chat-log{height:42vh;min-height:260px}.msg{max-width:90%}}
     </style>
   </head>
   <body>
@@ -327,6 +347,18 @@
           </div>
         </section>
       </div>
+
+      <section class="chat" aria-label="和朝雾聊天">
+        <div class="chat-head">
+          <h2>朝雾<span class="seal">雾</span></h2>
+          <p>陪听歌的，嘴有点毒。纯聊天，她可不会替你点歌。</p>
+        </div>
+        <div class="chat-log" id="chatLog" aria-live="polite"></div>
+        <form class="chat-form" id="chatForm">
+          <input type="text" id="chatInput" maxlength="2000" placeholder="跟朝雾说点什么…" autocomplete="off" aria-label="给朝雾发消息" />
+          <button type="submit" id="chatSend">发送</button>
+        </form>
+      </section>
 
       <footer class="note">
         <span>封面照浮世绘风格统一出，歌曲陆续往里加。</span>
@@ -800,6 +832,63 @@
         if (e.code === "Space") { e.preventDefault(); togglePlay(); }
         else if (e.key === "ArrowRight") { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5); }
         else if (e.key === "ArrowLeft") { audio.currentTime = Math.max(0, audio.currentTime - 5); }
+      });
+
+      /* ---- 朝雾聊天 ---- */
+      var CHAT_URL = "https://asagiri.yangaisi100.workers.dev/chat";
+      var chatLog = document.getElementById("chatLog");
+      var chatForm = document.getElementById("chatForm");
+      var chatInput = document.getElementById("chatInput");
+      var chatSend = document.getElementById("chatSend");
+      var chatHistory = [];
+      var chatBusy = false;
+
+      function addMsg(cls, text) {
+        var d = document.createElement("div");
+        d.className = "msg " + cls;
+        d.textContent = text;
+        chatLog.appendChild(d);
+        chatLog.scrollTop = chatLog.scrollHeight;
+        return d;
+      }
+      addMsg("her", "哟，来了。歌在上面自己点，我只负责陪聊，顺便损你两句。");
+
+      chatForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var text = chatInput.value.trim();
+        if (!text || chatBusy) return;
+        chatInput.value = "";
+        addMsg("me", text);
+        chatHistory.push({ role: "user", content: text });
+        chatHistory = chatHistory.slice(-20);
+        chatBusy = true;
+        chatSend.disabled = true;
+        var waiting = addMsg("sys", "朝雾正在打字…");
+        fetch(CHAT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: chatHistory })
+        }).then(function (r) {
+          return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+        }).then(function (res) {
+          waiting.remove();
+          if (res.ok && res.data && res.data.reply) {
+            addMsg("her", res.data.reply);
+            chatHistory.push({ role: "assistant", content: res.data.reply });
+            chatHistory = chatHistory.slice(-20);
+          } else {
+            addMsg("her", (res.data && res.data.error) || "啧，信号不好，你再说一遍。");
+            chatHistory.pop();
+          }
+        }).catch(function () {
+          waiting.remove();
+          addMsg("her", "啧，连不上。你检查下网络，别什么都赖我。");
+          chatHistory.pop();
+        }).then(function () {
+          chatBusy = false;
+          chatSend.disabled = false;
+          chatInput.focus();
+        });
       });
 
       loadTrack(current, false);
