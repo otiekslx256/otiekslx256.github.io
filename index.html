@@ -302,7 +302,7 @@
           <h1>海那边的歌<span class="seal">歌</span></h1>
           <p>海那边的故事，一首一首唱。</p>
         </div>
-        <div class="count">共 <b>8</b> 首</div>
+        <div class="count" id="trackCount"></div>
       </header>
 
       <div class="layout">
@@ -636,6 +636,7 @@
         return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
       }
 
+      document.getElementById("trackCount").innerHTML="共 <b>"+TRACKS.length+"</b> 首";
       /* ---- playlist ---- */
       TRACKS.forEach(function (t, i) {
         var b = document.createElement("div");
